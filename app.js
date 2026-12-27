@@ -80,14 +80,22 @@ async function loadFlights() {
     allFlights = flights.filter(f => !f.flightTime || f.flightTime >= cutoff);
     renderTable(getFiltered());
     failing = false; lastRead = now;
+    showStale();
   } catch (err) {
-    // Avisa só na primeira falha seguida, com a hora dos dados que estão no ecrã
-    if (lastRead) { if (!failing) showToast('Não foi possível atualizar. A mostrar os dados das ' + lastRead.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.', true); }
+    // O aviso fica por cima da lista, com a hora dos dados que estão no ecrã, até uma leitura correr bem
+    if (lastRead) showStale(lastRead);
     else tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">Não foi possível ler o FLIC (${esc(err.message)}).<br>A tentar de novo daqui a pouco…</td></tr>`;
     failing = true;
   } finally {
     loading = false;
   }
+}
+
+function showStale(since) {
+  const el = document.getElementById('stale');
+  const text = since ? `Sem atualizar desde as ${since.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}. A tentar de novo…` : '';
+  if (el.textContent !== text) el.textContent = text; // só muda quando é preciso, para o leitor de ecrã não repetir
+  el.hidden = !since;
 }
 
 function standClass(stand) { return HIDDEN_STANDS.includes(stand) ? 'stand-red' : GREEN_STANDS.includes(stand) ? 'stand-green' : ''; }
@@ -99,9 +107,10 @@ function standCell(f) {
 
 function rowHtml(f) {
   const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
-  const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
-  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td>${esc(f.etd)}</td><td class="remarks ${remCls}">${rem}</td>`;
-  return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  // O botão é para o teclado e o leitor de ecrã; com o dedo toca-se na linha toda
+  const head = `<td><button type="button" class="row-open" aria-label="Abrir voo ${esc(f.fullFlight)}">${esc(f.fullFlight)}</button></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
+  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td>${esc(f.etd)}</td><td class="remarks ${remCls}">${rem && `<span>${rem}</span>`}</td>`;
+  return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem && `<span>${rem}</span>`}</td>`;
 }
 
 function renderTable(list) {
@@ -116,23 +125,34 @@ function renderTable(list) {
     return;
   }
   const maxRows = 80;
-  const frag = document.createDocumentFragment();
-  list.slice(0, maxRows).forEach((f, i) => {
-    const tr = document.createElement('tr');
+  // As linhas dos voos que continuam na lista são as mesmas de antes: a atualização automática não tira o foco
+  // nem o lugar a quem usa o teclado ou o leitor de ecrã
+  const old = new Map();
+  for (const tr of tbody.querySelectorAll('tr[data-idx]')) old.set(tr.rowKey, [...(old.get(tr.rowKey) || []), tr]);
+  const rows = list.slice(0, maxRows).map((f, i) => {
+    const key = `${f.fullFlight}|${f.place}|${f.sta || f.std || ''}`;
+    const tr = (old.get(key) || []).shift() || document.createElement('tr'), html = rowHtml(f);
+    tr.rowKey = key;
     tr.dataset.idx = i;
-    tr.tabIndex = 0;
-    if (selected && selected.fullFlight === f.fullFlight) tr.classList.add('selected');
-    tr.innerHTML = rowHtml(f);
-    frag.appendChild(tr);
+    tr.classList.toggle('selected', !!selected && selected.fullFlight === f.fullFlight);
+    if (tr.rowHtml !== html) {
+      const focused = tr.contains(document.activeElement);
+      tr.innerHTML = tr.rowHtml = html;
+      if (focused) focusRow(tr);
+    }
+    return tr;
   });
-  tbody.innerHTML = '';
-  tbody.appendChild(frag);
+  const keep = new Set(rows);
+  for (const tr of [...tbody.children]) if (!keep.has(tr)) tr.remove();
+  rows.forEach((tr, i) => { if (tbody.children[i] !== tr) tbody.insertBefore(tr, tbody.children[i] || null); });
   if (list.length > maxRows) {
     const more = document.createElement('tr');
     more.innerHTML = `<td colspan="${COLS}" class="no-results">A mostrar ${maxRows} de ${list.length}. Pesquisa para encontrar os restantes.</td>`;
     tbody.appendChild(more);
   }
 }
+
+function focusRow(tr) { const b = tr && tr.isConnected && tr.querySelector('.row-open'); if (b) b.focus({ preventScroll: true }); }
 
 let toastTimer = null;
 function showToast(msg, isErr) {
@@ -141,7 +161,7 @@ function showToast(msg, isErr) {
   toast.classList.toggle('err', !!isErr);
   toast.style.display = 'block';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.style.display = 'none', isErr ? 3500 : 1500);
+  toastTimer = setTimeout(() => toast.style.display = 'none', isErr ? 5000 : 3000);
 }
 
 // Só nas Chegadas: o botão do cartão copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis. O voo guarda-se no separador
@@ -200,7 +220,6 @@ function openRow(tr) {
   if (f) (IS_DEP ? showTicket : showStandCheck)(f, tr);
 }
 document.getElementById('tbody').addEventListener('click', e => openRow(e.target.closest('tr')));
-document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openRow(e.target.closest('tr')); } });
 const searchInput = document.getElementById('search');
 searchInput.addEventListener('input', () => {
   searchInput.value = searchInput.value.toUpperCase();
@@ -589,7 +608,7 @@ function showTicket(f, tr) { // só nas Partidas; tr: a linha tocada, que recebe
     hideFromReaders(page, false);
     overlay.classList.add('done');
     setTimeout(() => overlay.remove(), 260);
-    if (tr.isConnected) tr.focus({ preventScroll: true });
+    focusRow(tr);
   };
   overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
   document.addEventListener('keydown', onKey);
@@ -619,7 +638,8 @@ function showBreakPin(opener, onOK) {
       <span class="pin-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H15.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 3.5c-.8.9.8 1.6 0 2.6M12 3.5c-.8.9.8 1.6 0 2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
       <h2 id="pinTitle" class="pin-title">Usar só durante a pausa</h2>
       <p id="pinText" class="park-sub">Isto deixa gerar o QR code fora do stand, só dentro da zona da pausa. Escreve o PIN para ligar.</p>
-      <input class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-label="PIN" aria-describedby="pinMsg">
+      <label class="pin-label" for="pinInput">PIN</label>
+      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-describedby="pinMsg">
       <p id="pinMsg" class="pin-msg" role="alert"></p>
       <button type="submit" class="check-go">Desbloquear</button>
     </form>
@@ -892,7 +912,7 @@ function showStandCheck(f, tr) {
     hideFromReaders(page, false);
     overlay.classList.add('done');
     setTimeout(() => overlay.remove(), 260);
-    if (tr && tr.isConnected) tr.focus({ preventScroll: true });
+    focusRow(tr);
   };
   // Continuar: copia e abre o QR code no próprio toque, como antes (o Safari só deixa fazê-lo durante um toque)
   go.addEventListener('click', () => { if (go.disabled) return; closeTicket(); selectFlight(f, tr); });
