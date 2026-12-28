@@ -284,17 +284,25 @@ function radarLinks(f) {
 
 // Mapa de mosaicos do OpenStreetMap com gestos: um dedo arrasta, dois dedos aproximam ou afastam, a roda do rato faz zoom.
 // Usado pelo radar das Chegadas e pelo mapa de confirmar o stand. view = { z, x, y } (z pode ter casas decimais).
+// view.t: graus que o mapa está rodado (0 = norte em cima; 180 = sul em cima). x e y já são medidos no mapa rodado.
 // manual: o utilizador mexeu no mapa; o enquadramento automático volta ao tocar em "Auto" ou MAP_IDLE depois do último toque.
 const MAP_IDLE = 10 * 1000;
 const TILE = 128, TILE_LEVEL_MAX = 19; // mosaicos de 256 px mostrados a 128 para ficarem nítidos no iPhone; o OSM vai até ao nível 19
+const norm360 = d => ((d % 360) + 360) % 360;
+const turnBy = (from, to) => norm360(to - from + 180) - 180; // a volta mais curta, de -180 a 180
+function rotated(q, deg) { // roda o ponto q em graus, no sentido dos ponteiros do relógio
+  if (!deg) return { x: q.x, y: q.y };
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
+}
 function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => {}, onRelease = () => {} } = {}) {
   const m = { view: null, goal: null, manual: false, stopped: false }; // goal: para onde o mapa está a deslizar
   const shown = new Map(); // mosaicos no ecrã, por "nível/x/y", para não piscarem ao arrastar
   const world = z => TILE * 2 ** z;
   m.world = world;
-  m.project = (p, z) => {
+  m.project = (p, z, t = (m.view && m.view.t) || 0) => {
     const s = Math.sin(p.lat * Math.PI / 180);
-    return { x: (p.lon + 180) / 360 * world(z), y: (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world(z) };
+    return rotated({ x: (p.lon + 180) / 360 * world(z), y: (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world(z) }, -t);
   };
   m.onMap = p => { const q = m.project(p, m.view.z); return { x: q.x - m.view.x, y: q.y - m.view.y }; };
   m.put = (el, p) => { const q = m.onMap(p); el.style.left = `${q.x}px`; el.style.top = `${q.y}px`; };
@@ -306,9 +314,14 @@ function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => 
     if (m.stopped || !m.view) return;
     const view = m.view, w = map.clientWidth, h = map.clientHeight, level = Math.min(TILE_LEVEL_MAX, Math.round(view.z)), n = 2 ** level;
     const size = l => TILE * 2 ** (view.z - l), current = new Set();
+    // Com o mapa rodado os mosaicos ficam direitos dentro de uma camada que roda inteira, à volta do canto do ecrã
+    const turn = view.t || 0, o = rotated(view, turn), a = turn * Math.PI / 180, spread = (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) / 2;
+    tiles.style.transform = turn ? `rotate(${-turn}deg)` : '';
+    const ends = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => rotated({ x, y }, turn)), xs = ends.map(q => o.x + q.x), ys = ends.map(q => o.y + q.y);
+    const outside = (left, top, s) => { const c = rotated({ x: left + s / 2, y: top + s / 2 }, -turn), r = s * spread; return c.x - r >= w || c.x + r <= 0 || c.y - r >= h || c.y + r <= 0; };
     let ready = true;
-    for (let ty = Math.floor(view.y / size(level)); ty * size(level) < view.y + h; ty++) for (let tx = Math.floor(view.x / size(level)); tx * size(level) < view.x + w; tx++) {
-      if (ty < 0 || ty >= n) continue;
+    for (let ty = Math.floor(Math.min(...ys) / size(level)); ty * size(level) < Math.max(...ys); ty++) for (let tx = Math.floor(Math.min(...xs) / size(level)); tx * size(level) < Math.max(...xs); tx++) {
+      if (ty < 0 || ty >= n || outside(tx * size(level) - o.x, ty * size(level) - o.y, size(level))) continue;
       const key = `${level}/${tx}/${ty}`;
       let img = shown.get(key);
       if (!img) {
@@ -323,51 +336,54 @@ function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => 
       ready = ready && img.classList.contains('in');
     }
     for (const [key, img] of shown) {
-      const l = Number(img.dataset.l), s = size(l), left = img.dataset.x * s - view.x, top = img.dataset.y * s - view.y;
-      const away = left > w || top > h || left + s < 0 || top + s < 0;
+      const l = Number(img.dataset.l), s = size(l), left = img.dataset.x * s - o.x, top = img.dataset.y * s - o.y;
+      const away = outside(left, top, s);
       if (!current.has(key) && (ready || away || Math.abs(l - level) > 2)) { img.remove(); shown.delete(key); continue; }
       img.style.cssText = `left:${left}px;top:${top}px;width:${s}px;height:${s}px;z-index:${current.has(key) ? 1 : 0}`;
     }
     onDraw();
   };
   // Limites, em píxeis, dos pontos no nível z. Cada ponto traz a folga de que o seu desenho precisa: pad = [cima, direita, baixo, esquerda]
-  const bounds = (pts, z, extra) => {
+  const bounds = (pts, z, extra, t) => {
     const b = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
     for (const p of pts) {
-      const q = m.project(p, z), [t, r, d, l] = p.pad.map(v => v + extra);
-      b.l = Math.min(b.l, q.x - l); b.r = Math.max(b.r, q.x + r); b.t = Math.min(b.t, q.y - t); b.b = Math.max(b.b, q.y + d);
+      const q = m.project(p, z, t), [u, r, d, l] = p.pad.map(v => v + extra);
+      b.l = Math.min(b.l, q.x - l); b.r = Math.max(b.r, q.x + r); b.t = Math.min(b.t, q.y - u); b.b = Math.max(b.b, q.y + d);
     }
     return b;
   };
   // A vista mais próxima em que todos os pontos cabem
-  m.fit = (pts, max = maxZ, extra = 10) => {
+  m.fit = (pts, max = maxZ, extra = 10, t = 0) => {
     const w = map.clientWidth, h = map.clientHeight;
     let lo = 1, hi = max;
     for (let i = 0; i < 16; i++) {
-      const z = i ? (lo + hi) / 2 : hi, b = bounds(pts, z, extra);
+      const z = i ? (lo + hi) / 2 : hi, b = bounds(pts, z, extra, t);
       if (b.r - b.l <= w && b.b - b.t <= h) { lo = z; if (!i) break; } else hi = z;
     }
-    const b = bounds(pts, lo, extra);
-    return { z: lo, x: Math.round((b.l + b.r - w) / 2), y: Math.round((b.t + b.b - h) / 2) };
+    const b = bounds(pts, lo, extra, t);
+    return { z: lo, t, x: Math.round((b.l + b.r - w) / 2), y: Math.round((b.t + b.b - h) / 2) };
   };
   // Os pontos cabem todos na vista atual (ou naquela para onde o mapa já vai)?
   m.holds = pts => {
-    const v = m.goal || m.view, b = bounds(pts, v.z, 0);
+    const v = m.goal || m.view, b = bounds(pts, v.z, 0, v.t || 0);
     return b.l >= v.x && b.t >= v.y && b.r <= v.x + map.clientWidth && b.b <= v.y + map.clientHeight;
   };
-  // Desliza até à nova vista. Interpola o retângulo visível: o que se vê no início e no fim nunca sai do mapa a meio.
+  // Desliza até à nova vista. Interpola o centro, a escala e a rotação (pelo lado mais curto): sem rotação, o que se vê
+  // no início e no fim nunca sai do mapa a meio.
   let raf = 0;
   const halt = () => { cancelAnimationFrame(raf); m.goal = null; };
   m.go = (to, smooth = true) => {
     halt();
     const from = m.view;
     if (!from || !smooth || Math.abs(to.z - from.z) > 3 || matchMedia('(prefers-reduced-motion:reduce)').matches) { m.view = to; m.render(); return; }
-    const rect = v => ({ x: v.x / world(v.z), y: v.y / world(v.z), s: 1 / world(v.z) }), a = rect(from), b = rect(to), t0 = performance.now();
+    const w = map.clientWidth, h = map.clientHeight, t0 = performance.now();
+    const pose = v => { const c = rotated({ x: v.x + w / 2, y: v.y + h / 2 }, v.t || 0), s = 1 / world(v.z); return { x: c.x * s, y: c.y * s, s, t: v.t || 0 }; };
+    const a = pose(from), b = pose(to), spin = turnBy(a.t, b.t);
     m.goal = to;
     const step = now => {
       if (m.stopped) return;
       const t = Math.max(0, Math.min(1, (now - t0) / 700)), e = 1 - (1 - t) ** 3, mix = k => a[k] + (b[k] - a[k]) * e;
-      if (t === 1) { m.view = to; m.goal = null; } else { const s = mix('s'); m.view = { z: Math.log2(1 / s / TILE), x: mix('x') / s, y: mix('y') / s }; raf = requestAnimationFrame(step); }
+      if (t === 1) { m.view = to; m.goal = null; } else { const s = mix('s'), turn = a.t + spin * e, c = rotated({ x: mix('x') / s, y: mix('y') / s }, -turn); m.view = { z: Math.log2(1 / s / TILE), x: c.x - w / 2, y: c.y - h / 2, t: turn }; raf = requestAnimationFrame(step); }
       m.render();
     };
     raf = requestAnimationFrame(step);
@@ -388,7 +404,10 @@ function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => 
     const k = 2 ** (z - view.z);
     view.x = (view.x + at.x) * k - at.x; view.y = (view.y + at.y) * k - at.y; view.z = z;
   };
-  const keepInside = () => { const h = map.clientHeight; m.view.y = Math.max(-h / 2, Math.min(world(m.view.z) - h / 2, m.view.y)); };
+  const keepInside = () => {
+    const v = m.view, w = map.clientWidth, h = map.clientHeight, t = v.t || 0, c = rotated({ x: v.x + w / 2, y: v.y + h / 2 }, t), y = Math.max(0, Math.min(world(v.z), c.y));
+    if (y !== c.y) { const q = rotated({ x: c.x, y }, -t); v.x = q.x - w / 2; v.y = q.y - h / 2; }
+  };
   const takeOver = () => { halt(); if (!m.manual) { m.manual = true; onTakeOver(); } };
   map.addEventListener('pointerdown', e => {
     if (!m.view || e.target.closest('a,button') || fingers.size >= 2) return;
@@ -778,9 +797,43 @@ const standState = `<div class="park-state" data-state="wait" role="status">
 const standMap = `<div class="radar park-radar">
   <div class="radar-map park-map check-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg>
     <span class="radar-stand" hidden><b></b></span><span class="park-me" hidden></span>
+    <button type="button" class="park-north" aria-pressed="false" aria-label="Bússola: rodar o mapa também quando estás parado"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2l4.6 11H8.4z" fill="#D63A3A"/><path d="M13 24l4.6-11H8.4z" fill="currentColor" opacity=".45"/></svg><span>Bússola</span></button>
     <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
     <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
 </div>`;
+// O mapa do stand roda contigo: o que está à frente do autocarro fica em cima. Em andamento conta o rumo do GPS;
+// parado fica o último rumo, ou o da bússola do telemóvel, se a ligares no mapa.
+const MOVING = 2; // m/s (7 km/h): abaixo disto o rumo do GPS não é de confiança
+const COMPASS_WAIT = 4000; // depois de parar, espera isto antes de seguir a bússola
+const FACING_KEEP = 2 * 60 * 1000; // ao abrir outro voo, aproveita o último rumo se for recente
+let lastFacing = null; // { deg, at }
+const COMPASS_KEY = 'bussola';
+const compassWanted = on => { try { if (on === undefined) return localStorage.getItem(COMPASS_KEY) === '1'; if (on) localStorage.setItem(COMPASS_KEY, '1'); else localStorage.removeItem(COMPASS_KEY); } catch { /* sem armazenamento */ } return false; };
+const hasCompass = () => !!window.DeviceOrientationEvent && matchMedia('(pointer:coarse)').matches;
+// Segue a bússola e chama onTurn com os graus a partir do norte. No iPhone a autorização só pode ser pedida durante um toque.
+// onEnd(true): recusada ou sem bússola; onEnd(false): o Safari não deixou pedir agora. Devolve a função que a desliga.
+function startCompass(onTurn, onEnd) {
+  const type = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  let ended = false, silent = 0;
+  const stop = () => { ended = true; clearTimeout(silent); window.removeEventListener(type, read); };
+  const read = e => {
+    let deg = null;
+    if (typeof e.webkitCompassHeading === 'number') { if (e.webkitCompassAccuracy >= 0) deg = e.webkitCompassHeading; }
+    else if (e.absolute && typeof e.alpha === 'number') deg = 360 - e.alpha;
+    if (deg === null || Number.isNaN(deg)) return;
+    clearTimeout(silent);
+    onTurn(norm360(deg + ((screen.orientation && screen.orientation.angle) || window.orientation || 0)));
+  };
+  const listen = () => {
+    if (ended) return;
+    window.addEventListener(type, read);
+    silent = setTimeout(() => { stop(); onEnd(true); }, 5000);
+  };
+  const ask = window.DeviceOrientationEvent.requestPermission;
+  if (typeof ask !== 'function') listen();
+  else ask.call(window.DeviceOrientationEvent).then(r => { if (r === 'granted') listen(); else if (!ended) { stop(); onEnd(true); } }, () => { if (!ended) { stop(); onEnd(false); } });
+  return stop;
+}
 // onMe recebe cada nova posição tua.
 // Liga o estado e o mapa que estão dentro de root. onState recebe ok, locked, gps, free ou plain sempre que o estado muda.
 function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
@@ -791,22 +844,27 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   const ahead = (p, far, side = 0) => ({ lat: p.lat + (far * Math.cos(turn) - side * Math.sin(turn)) / 110574, lon: p.lon + (far * Math.sin(turn) + side * Math.cos(turn)) / (111320 * Math.cos(p.lat * Math.PI / 180)) });
   const hull = size && { at: STAND_CENTRE[stand] ? ahead(spot, -size[0] / 2) : spot, d: planePath(size) };
   const $ = s => root.querySelector(s);
-  const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state');
+  const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state'), northEl = $('.park-north');
   const NS = 'http://www.w3.org/2000/svg';
   if (stand) { standEl.querySelector('b').textContent = stand; standEl.classList.add(standClass(stand) || 'stand-plain'); }
   let me = null, watch = null;
+  let facing = lastFacing && Date.now() - lastFacing.at < FACING_KEEP ? lastFacing.deg : null; // null: ainda sem rumo, norte em cima
   const m = tileMap(map, $('.radar-tiles'), {
     maxZ: 20.5, // acima do nível 19 os mosaicos são esticados, para continuar a aproximar nos últimos metros
     onTakeOver: () => box.classList.add('manual'),
     onRelease: () => { box.classList.remove('manual'); frame(); },
     onDraw: () => {
+      const turned = m.view.t || 0;
+      northEl.style.setProperty('--north', `${-turned}deg`);
+      meEl.classList.toggle('facing', facing !== null);
+      if (facing !== null) meEl.style.setProperty('--facing', `${facing - turned}deg`);
       layer.setAttribute('viewBox', `0 0 ${map.clientWidth} ${map.clientHeight}`);
       layer.replaceChildren();
       const shape = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); layer.append(el); };
       if (spot) {
         const q = m.onMap(zone);
         shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: zone.r / m.mpp(zone.lat) });
-        if (hull) { const c = m.onMap(hull.at); shape('path', { class: 'check-plane', d: hull.d, transform: `translate(${c.x} ${c.y}) rotate(${STAND_DIR[stand]}) scale(${1 / m.mpp(hull.at.lat)})` }); }
+        if (hull) { const c = m.onMap(hull.at); shape('path', { class: 'check-plane', d: hull.d, transform: `translate(${c.x} ${c.y}) rotate(${STAND_DIR[stand] - turned}) scale(${1 / m.mpp(hull.at.lat)})` }); }
         m.put(standEl, spot); standEl.hidden = false;
       }
       if (offStandOK) {
@@ -822,9 +880,9 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   });
   // O stand e a tua posição ficam sempre os dois no mapa, o mais perto possível: quanto mais perto do stand, mais
   // aproximado. Dentro do círculo do avião o mapa fica quieto. Sem stand conhecido, a tua posição ou o aeroporto.
-  const circle = (c, pad) => { const r = c.r / 110574, k = Math.cos(c.lat * Math.PI / 180); return [[r, 0], [-r, 0], [0, r / k], [0, -r / k]].map(([y, x]) => ({ lat: c.lat + y, lon: c.lon + x, pad })); };
+  const circle = (c, pad) => { const r = c.r / 110574, k = Math.cos(c.lat * Math.PI / 180); return [0, 90, 180, 270].map(d => { const a = (d + (facing || 0)) * Math.PI / 180; return { lat: c.lat + r * Math.cos(a), lon: c.lon + r * Math.sin(a) / k, pad }; }); }; // os extremos do círculo no ecrã
   const points = () => {
-    const mine = me && { ...me, pad: [16, 16, 22, 16] };
+    const mine = me && { ...me, pad: [facing === null ? 16 : 26, 16, 22, 16] }; // com espaço para a seta
     if (!spot) return [mine || { ...LIS, pad: [0, 0, 0, 0] }];
     const pts = [{ ...spot, pad: [40, 26, 4, 26] }, ...circle(zone, [4, 4, 4, 4])];
     if (hull) for (const [far, side] of [[size[0] / 2, 0], [-size[0] / 2, 0], [-size[0] * .12, size[1] / 2], [-size[0] * .12, -size[1] / 2]]) pts.push({ ...ahead(hull.at, far, side), pad: [4, 4, 4, 4] });
@@ -833,12 +891,27 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
     if (offStandOK && me && distM(BREAK_ZONE, me) - BREAK_ZONE.r < distM(zone, me) - zone.r) pts.push(...circle(BREAK_ZONE, [4, 4, 4, 4]));
     return pts;
   };
-  const best = pts => m.fit(pts, spot ? 20.5 : 15);
+  const best = pts => m.fit(pts, spot ? 20.5 : 15, 10, facing || 0);
   const frame = smooth => m.go(best(points()), smooth);
   const follow = () => {
-    if (!m.manual) { const pts = points(); if (!m.holds(pts) || best(pts).z > (m.goal || m.view).z + .2) { frame(); return; } }
+    if (!m.manual) { const pts = points(); if (Math.abs(turnBy((m.goal || m.view).t || 0, facing || 0)) > 3 || !m.holds(pts) || best(pts).z > (m.goal || m.view).z + .2) { frame(); return; } }
     m.render();
   };
+  const face = deg => { facing = norm360(deg); lastFacing = { deg: facing, at: Date.now() }; };
+  let movedAt = 0, needle = null, compass = null;
+  const showCompass = on => { northEl.classList.toggle('on', on); northEl.setAttribute('aria-pressed', on); };
+  const compassOff = () => { if (compass) compass(); compass = null; needle = null; showCompass(false); };
+  const compassOn = () => {
+    showCompass(true);
+    compass = startCompass(deg => {
+      needle = needle === null ? deg : norm360(needle + turnBy(needle, deg) * .2); // suaviza a tremura da agulha
+      if (!m.view || Date.now() - movedAt < COMPASS_WAIT || (facing !== null && Math.abs(turnBy(facing, needle)) < 5)) return;
+      face(needle); follow();
+    }, refused => { compassOff(); if (refused) compassWanted(false); });
+  };
+  if (!hasCompass()) northEl.disabled = true;
+  else if (compassWanted()) compassOn();
+  northEl.addEventListener('click', () => { if (compass) { compassOff(); compassWanted(false); } else { compassWanted(true); compassOn(); } });
   const say = (kind, title, detail, button) => {
     state.dataset.state = kind === 'away' ? 'near' : kind;
     $('.park-title').textContent = title;
@@ -859,6 +932,8 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   if (!navigator.geolocation) { if (spot) say('off', 'Sem localização', 'Este browser não dá a posição. Confirma o stand no local.', 'plain'); }
   else watch = navigator.geolocation.watchPosition(g => {
     me = { lat: g.coords.latitude, lon: g.coords.longitude, acc: g.coords.accuracy || 999 };
+    const { speed, heading } = g.coords;
+    if (speed >= MOVING && typeof heading === 'number' && heading >= 0 && me.acc <= PARK_WEAK_GPS) { movedAt = Date.now(); face(heading); }
     update();
     follow();
     onMe(me);
@@ -871,7 +946,7 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   // O mapa muda de altura quando se roda o telemóvel ou a barra do Safari aparece
   const sized = new ResizeObserver(() => { if (!m.view) return; if (m.manual) m.render(); else frame(false); });
   sized.observe(map);
-  return { frame, stop: () => { if (watch !== null) navigator.geolocation.clearWatch(watch); sized.disconnect(); m.stop(); } };
+  return { frame, stop: () => { if (watch !== null) navigator.geolocation.clearWatch(watch); if (compass) compass(); sized.disconnect(); m.stop(); } };
 }
 // Em cima o stand e a tua posição; em baixo onde está o avião agora, com o botão do QR code. O FlightAware não deixa
 // mostrar o seu mapa dentro de outra página, por isso o mapa é o da app e o FlightAware abre com um toque.

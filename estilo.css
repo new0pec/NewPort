@@ -144,6 +144,12 @@ tbody tr[data-idx] td:first-child{background:linear-gradient(var(--row,transpare
 .park-acc{fill:rgba(47,107,255,.14);stroke:rgba(47,107,255,.5);stroke-width:1.5;}
 .park-me{position:absolute;z-index:3;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#2F6BFF;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35);}
 .park-me[hidden]{display:none;}
+/* O mapa roda contigo: a seta azul aponta para a frente e a agulha vermelha para o norte */
+.park-me.facing::before{content:"";position:absolute;left:50%;top:50%;width:18px;height:12px;margin:-24px 0 0 -9px;background:#2F6BFF;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%);transform-origin:50% 24px;transform:rotate(var(--facing,0deg));}
+.park-north{position:absolute;top:8px;left:8px;z-index:3;display:flex;align-items:center;gap:4px;height:34px;min-width:34px;padding:0 12px 0 4px;border:0;border-radius:17px;background:var(--solid);color:var(--ink);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);-webkit-tap-highlight-color:transparent;transition:transform .16s ease;}
+.park-north::before{content:"";position:absolute;inset:-6px;} .park-north svg{flex-shrink:0;transform:rotate(var(--north,0deg));}
+.park-north.on,.park-north:disabled{padding:0 4px;} .park-north.on span,.park-north:disabled span{display:none;} .park-north:disabled{cursor:default;color:var(--ink);opacity:1;}
+.park-north:enabled:active{transform:scale(.95);} .park-north:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 /* Partidas: detalhes do voo em cartão de embarque. Os recortes laterais são transparentes (mask) */
 .ticket-scrim{--notch:11px;position:fixed;inset:0;z-index:90;display:flex;overflow:auto;
   padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -180,7 +186,7 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-map:active{cursor:grabbing;} .radar-plane,.radar-lis,.radar-credit,.radar-auto{z-index:2;}
 .radar-auto{position:absolute;top:8px;right:8px;display:none;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 10px;border:0;border-radius:17px;background:var(--solid);color:var(--ink);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);-webkit-tap-highlight-color:transparent;animation:confirm-fade .2s ease-out;}
 .radar-auto::before{content:"";position:absolute;inset:-6px;} .radar.manual .radar-auto{display:flex;} .radar-auto:active{transform:scale(.95);} .radar-auto:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
-.radar-tiles{position:absolute;inset:0;filter:invert(1) grayscale(1) brightness(1.15);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.35);}
+.radar-tiles{position:absolute;inset:0;transform-origin:0 0;filter:invert(1) grayscale(1) brightness(1.15);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.35);}
 .radar-tiles img{position:absolute;max-width:none;opacity:0;transition:opacity .3s ease;} .radar-tiles img.in{opacity:1;}
 .radar:not([data-state=on]) .radar-tiles{opacity:.4;}
 .radar-plane,.radar-lis{position:absolute;} .radar-plane{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,210,0,.35);display:flex;align-items:center;justify-content:center;}
