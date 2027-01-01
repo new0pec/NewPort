@@ -233,7 +233,7 @@ document.getElementById('filterToggle').addEventListener('change', e => {
   if (!sw.checked) { offStandOK = false; showToast('QR code só no stand'); return; }
   // Ligar pede o PIN da pausa; o interruptor só fica ligado se o servidor o aceitar
   sw.checked = false;
-  showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast('QR code na zona da pausa: permitido'); });
+  showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast(TEST_ANYWHERE ? 'QR code em qualquer sítio: permitido' : 'QR code na zona da pausa: permitido'); });
 });
 loadFlights();
 setInterval(() => refreshIfDue(REFRESH_EVERY), 5000);
@@ -645,6 +645,10 @@ const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) n
 const metres = (a, b) => ({ x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y: (b.lat - a.lat) * 110574 });
 const farText = d => d < 1000 ? `${Math.max(1, Math.round(d))} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
 
+// TEMPORÁRIO, para testes: com o interruptor ligado, o QR code gera-se em qualquer sítio, mesmo com GPS fraco.
+// Para voltar à regra normal (fora do stand, só na zona da pausa), muda para false.
+const TEST_ANYWHERE = true;
+
 // Chegadas: o interruptor ao lado da pesquisa só liga com o PIN da pausa. O PIN não está aqui: a função
 // radar/api/pausa.js na Vercel compara-o com a variável BREAK_PIN e bloqueia depois de 5 tentativas erradas.
 const PAUSA_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/pausa' : 'https://qrcode-radar.vercel.app/api/pausa';
@@ -657,8 +661,8 @@ function showBreakPin(opener, onOK) {
     <form class="park-card pin-card" novalidate>
       <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
       <span class="pin-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H15.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 3.5c-.8.9.8 1.6 0 2.6M12 3.5c-.8.9.8 1.6 0 2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-      <h2 id="pinTitle" class="pin-title">Usar só durante a pausa</h2>
-      <p id="pinText" class="park-sub">Isto deixa gerar o QR code fora do stand, só dentro da zona da pausa. Escreve o PIN para ligar.</p>
+      <h2 id="pinTitle" class="pin-title">${TEST_ANYWHERE ? 'Modo de teste' : 'Usar só durante a pausa'}</h2>
+      <p id="pinText" class="park-sub">Isto deixa gerar o QR code ${TEST_ANYWHERE ? 'em qualquer sítio, mesmo longe do avião' : 'fora do stand, só dentro da zona da pausa'}. Escreve o PIN para ligar.</p>
       <label class="pin-label" for="pinInput">PIN</label>
       <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-describedby="pinMsg">
       <p id="pinMsg" class="pin-msg" role="alert"></p>
@@ -794,6 +798,7 @@ function inStand(k, me) {
 // Zona da pausa: com o interruptor ligado, o QR code fora do stand só se gera dentro deste círculo (junto aos stands 114–117)
 const BREAK_ZONE = { lat: 38.769344, lon: -9.130650, r: 150 };
 const inBreakZone = me => distM(BREAK_ZONE, me) <= BREAK_ZONE.r;
+const showBreakZone = () => offStandOK && !TEST_ANYWHERE;
 // O stand no mapa e a tua posição, em direto: partilhado pelo cartão das Chegadas e pelo das Partidas.
 const standState = `<div class="park-state" data-state="wait" role="status">
   <span class="park-badge" aria-hidden="true"></span>
@@ -872,7 +877,7 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
         if (hull) { const c = m.onMap(hull.at); shape('path', { class: 'check-plane', d: hull.d, transform: `translate(${c.x} ${c.y}) rotate(${STAND_DIR[stand] - turned}) scale(${1 / m.mpp(hull.at.lat)})` }); }
         m.put(standEl, spot); standEl.hidden = false;
       }
-      if (offStandOK) {
+      if (showBreakZone()) {
         const q = m.onMap(BREAK_ZONE);
         shape('circle', { class: 'check-break', cx: q.x, cy: q.y, r: BREAK_ZONE.r / m.mpp(BREAK_ZONE.lat) });
       }
@@ -893,7 +898,7 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
     if (hull) for (const [far, side] of [[size[0] / 2, 0], [-size[0] / 2, 0], [-size[0] * .12, size[1] / 2], [-size[0] * .12, -size[1] / 2]]) pts.push({ ...ahead(hull.at, far, side), pad: [4, 4, 4, 4] });
     if (mine) pts.push(mine);
     // Pausa ligada: mostra também a zona da pausa, até estares mais perto do stand do que dela
-    if (offStandOK && me && distM(BREAK_ZONE, me) - BREAK_ZONE.r < distM(zone, me) - zone.r) pts.push(...circle(BREAK_ZONE, [4, 4, 4, 4]));
+    if (showBreakZone() && me && distM(BREAK_ZONE, me) - BREAK_ZONE.r < distM(zone, me) - zone.r) pts.push(...circle(BREAK_ZONE, [4, 4, 4, 4]));
     return pts;
   };
   const best = pts => m.fit(pts, spot ? 20.5 : 15, 10, facing || 0);
@@ -926,7 +931,8 @@ function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   const update = () => {
     if (!spot) return;
     const d = distM(zone, me), acc = Math.round(me.acc), gps = `GPS\u00a0±${acc}\u00a0m`;
-    if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'gps');
+    if (offStandOK && TEST_ANYWHERE && (me.acc > PARK_WEAK_GPS || !inStand(stand, me))) say('away', `Modo de teste · fora do stand ${stand}`, `A ${farText(d)} do avião · ${gps}`, 'free');
+    else if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'gps');
     else if (inStand(stand, me)) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do centro do avião · ${gps}`, 'ok');
     else if (offStandOK && inBreakZone(me)) say('away', 'Estás na zona da pausa', `Fora do stand ${stand}, a ${farText(d)} do avião · ${gps}`, 'free');
     else if (offStandOK) say('away', `Fora do stand ${stand} e da zona da pausa`, `Estás a ${farText(d)} do avião · ${gps}`, 'locked');
