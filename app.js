@@ -8,8 +8,9 @@ const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','11
 const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
 // Origens (chegadas) ou destinos (partidas) escondidos pelo filtro
 const HIDDEN_PLACES = ['YYZ','BOS','IAD','MIA','EWR','LAX','JFK','LHR','DUB','DXB'];
-// Voos da TAP (TP…): não entram em nenhuma das listas nem na pesquisa
-const isTap = f => f.fullFlight.startsWith('TP');
+// Companhias que não entram em nenhuma das listas nem na pesquisa: TAP (TP…) e Ryanair (FR…)
+const HIDDEN_AIRLINES = ['TP', 'FR'];
+const isHiddenAirline = f => HIDDEN_AIRLINES.some(code => f.fullFlight.startsWith(code));
 const COLS = IS_DEP ? 8 : 6;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
@@ -79,7 +80,7 @@ async function loadFlights() {
       if (cells.length >= 4 && /^[A-Z0-9]{2,3}$/.test(cells[0]) && /^\d+$/.test(cells[1])) flights.push(parseRow(cells, pageDate));
     }
     const now = new Date(), cutoff = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-    allFlights = flights.filter(f => !isTap(f)).filter(f => !f.flightTime || f.flightTime >= cutoff);
+    allFlights = flights.filter(f => !isHiddenAirline(f)).filter(f => !f.flightTime || f.flightTime >= cutoff);
     renderTable(getFiltered());
     failing = false; lastRead = now;
     showStale();
