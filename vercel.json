@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "rewrites": [
+    { "source": "/api/:path(posicao|pausa)", "destination": "https://qrcode-radar.vercel.app/api/:path" }
+  ]
+}
