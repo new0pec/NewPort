@@ -3,8 +3,6 @@
 const PAGE = window.FLIC_PAGE;
 const IS_DEP = PAGE.kind === 'dep';
 const PROXY = 'https://proxy.cors.dev/';
-// No GitHub Pages os pedidos vão diretos ao serviço na Vercel; no endereço da Vercel passam por ele (vercel.json).
-const API_BASE = location.hostname.endsWith('.github.io') ? 'https://qrcode-radar.vercel.app' : '';
 const ANA_URL = 'https://busdriverlis.ana.pt/pt/bus-driver/search';
 const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','116','117','122','123','124','125','126'];
 const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
@@ -473,7 +471,7 @@ const STAND_POS = {
 
 // Só nas Chegadas: mapa pequeno com a posição real do avião. A posição vem dos recetores ADS-B
 // (adsb.fi e adsb.lol) através da função em radar/api/posicao.js. Devolve a função que o desliga.
-const RADAR_API = API_BASE + '/api/posicao';
+const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/posicao' : 'https://qrcode-radar.vercel.app/api/posicao';
 const LIS = { lat: 38.7742, lon: -9.1342 };
 const RADAR_EVERY = 15 * 1000;
 const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
@@ -653,7 +651,7 @@ const TEST_ANYWHERE = true;
 
 // Chegadas: o interruptor ao lado da pesquisa só liga com o PIN da pausa. O PIN não está aqui: a função
 // radar/api/pausa.js na Vercel compara-o com a variável BREAK_PIN e bloqueia depois de 5 tentativas erradas.
-const PAUSA_API = API_BASE + '/api/pausa';
+const PAUSA_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/pausa' : 'https://qrcode-radar.vercel.app/api/pausa';
 function showBreakPin(opener, onOK) {
   if (closeTicket) return;
   const page = document.querySelector('.container');
