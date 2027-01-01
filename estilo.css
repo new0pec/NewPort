@@ -1,18 +1,18 @@
 /* Estilo partilhado por Chegadas (index.html) e Partidas (partidas.html) */
 :root{ /* noite: letras amarelas sobre preto, para não encandear na placa */
-  --yellow:#FFD200; --black:#141414;
-  --amber:#FFD200;          /* foco e avião da rota */
-  --band:#202020; --band-ink:#FFD200; --tab-off:#E4E4DE; --rail:#5A5A55;              /* faixa do topo */
+  --yellow:#FE6A00; --black:#141414;
+  --amber:#FE6A00;          /* foco e avião da rota */
+  --band:#202020; --band-ink:#FE6A00; --tab-off:#E4E4DE; --rail:#5A5A55;              /* faixa do topo */
   --plate:#F4F4EF; --plate-ink:#141414;            /* placa do stand */
-  --main:#FFD200; --main-ink:#141414;              /* botão principal */
-  --glass:#2E2E2C; --edge:transparent; --rule:#3A3A37; --strong:#FFD200;
+  --main:#FE6A00; --main-ink:#141414;              /* botão principal */
+  --glass:#2E2E2C; --edge:transparent; --rule:#3A3A37; --strong:#FE6A00;
   --ink:#F7F7F2; --ink-2:#C2C2BA;
   --ok:#7BE0A0; --bad:#FF9B93;
   --stand-red:#C4232B; --stand-green:#15703D;
   --plate-green:#4CC38A; --plate-green-ink:#141414; /* claro com letra preta: distingue-se do vermelho também por quem não vê bem as cores */
-  --sel:#3D370F;
+  --sel:#47220A;
   --r-lg:6px; --r-md:4px;
-  --support:#332C00; --support-edge:#FFD200; --support-ink:#FFE36B; --warn:#FFD980;
+  --support:#3A1A00; --support-edge:#FE6A00; --support-ink:#FFB685; --warn:#FFD980;
   --head:#141414; --solid:#1B1B1A; --switch-off:#6F6F69;
   --press:rgba(255,255,255,.10); --hover:rgba(255,255,255,.05);
   --scrim:rgba(0,0,0,.7); --track:#2E2E2C;
@@ -22,14 +22,14 @@
 /* Modo de dia: amarelo e preto da sinalética, sobre branco, para ler ao sol na placa (07:00–18:59) */
 :root[data-theme=day]{
   --amber:#141414;
-  --band:#FFD200; --band-ink:#141414; --tab-off:#141414; --rail:#A88B00;
+  --band:#FE6A00; --band-ink:#141414; --tab-off:#141414; --rail:#A34300;
   --plate:#141414; --plate-ink:#fff;
-  --main:#141414; --main-ink:#FFD200;
+  --main:#141414; --main-ink:#FE6A00;
   --glass:#fff; --rule:#D5D5D0; --strong:#141414;
   --ink:#141414; --ink-2:#50504C;
   --ok:#15703D; --bad:#A81E1E;
-  --sel:#FFF2AD;
-  --support:#FFD200; --support-edge:#FFD200; --support-ink:#141414; --warn:#7A4300;
+  --sel:#FFE1CC;
+  --support:#FE6A00; --support-edge:#FE6A00; --support-ink:#141414; --warn:#7A4300;
   --head:#fff; --solid:#fff; --switch-off:#6F6F69;
   --press:rgba(20,20,20,.10); --hover:rgba(20,20,20,.04);
   --scrim:rgba(20,20,20,.6); --track:#ECECE7;
@@ -189,11 +189,11 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-tiles{position:absolute;inset:0;transform-origin:0 0;filter:invert(1) grayscale(1) brightness(1.15);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.35);}
 .radar-tiles img{position:absolute;max-width:none;opacity:0;transition:opacity .3s ease;} .radar-tiles img.in{opacity:1;}
 .radar:not([data-state=on]) .radar-tiles{opacity:.4;}
-.radar-plane,.radar-lis{position:absolute;} .radar-plane{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,210,0,.35);display:flex;align-items:center;justify-content:center;}
-.radar-plane.dot svg{display:none;} .radar-plane.dot::after{content:"";width:16px;height:16px;border-radius:50%;background:#FFD200;border:2px solid #141414;}
-.radar-plane svg{transform:rotate(var(--turn,0deg));fill:#FFD200;stroke:#141414;stroke-width:.9;paint-order:stroke;overflow:visible;} .radar:not([data-state=on]) .radar-plane{display:none;} .radar.old .radar-plane{opacity:.55;}
+.radar-plane,.radar-lis{position:absolute;} .radar-plane{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(254,106,0,.32);display:flex;align-items:center;justify-content:center;}
+.radar-plane.dot svg{display:none;} .radar-plane.dot::after{content:"";width:16px;height:16px;border-radius:50%;background:#FE6A00;border:2px solid #141414;}
+.radar-plane svg{transform:rotate(var(--turn,0deg));fill:#FE6A00;stroke:#141414;stroke-width:.9;paint-order:stroke;overflow:visible;} .radar:not([data-state=on]) .radar-plane{display:none;} .radar.old .radar-plane{opacity:.55;}
 .radar-lis{height:0;display:flex;align-items:center;gap:5px;margin-left:-6px;font-size:.85rem;font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--solid),0 0 3px var(--solid),0 0 4px var(--solid);} .radar-lis i{width:12px;height:12px;border-radius:50%;background:var(--main);border:2px solid var(--main-ink);}
-.radar-stand{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;--pin:#FFD200;--pin-ink:#141414;} :root[data-theme=day] .radar-stand.stand-plain{--pin:#141414;--pin-ink:#FFD200;}
+.radar-stand{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;--pin:#FE6A00;--pin-ink:#141414;} :root[data-theme=day] .radar-stand.stand-plain{--pin:#141414;--pin-ink:#FE6A00;}
 .radar-stand[hidden]{display:none;} .radar-stand.stand-red{--pin:var(--stand-red);--pin-ink:#fff;} .radar-stand.stand-green{--pin:var(--plate-green);--pin-ink:var(--plate-green-ink);}
 .radar-stand b{min-width:38px;padding:3px 8px;border-radius:3px;background:var(--pin);color:var(--pin-ink);font-size:1rem;font-weight:800;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #fff,0 3px 8px rgba(0,0,0,.35);}
 .radar-stand::after{content:"";width:0;height:0;margin-top:1px;border:7px solid transparent;border-top-color:var(--pin);border-bottom:0;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25));}

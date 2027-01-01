@@ -20,7 +20,7 @@ let offStandOK = false;
 function applyTheme() {
   const h = new Date().getHours(), day = h >= 7 && h < 19;
   document.documentElement.dataset.theme = day ? 'day' : 'night';
-  document.querySelector('meta[name=theme-color]').content = day ? '#FFD200' : '#202020';
+  document.querySelector('meta[name=theme-color]').content = day ? '#FE6A00' : '#202020';
 }
 applyTheme();
 setInterval(applyTheme, 5 * 60 * 1000);
